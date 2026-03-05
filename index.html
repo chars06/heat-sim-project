@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Heat Diffusion Simulator</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <script>
+      // Password protection - change "heatdiffusion2024" to your password
+      const PASSWORD = "heatdiffusion2024";
+      const storedPassword = localStorage.getItem('heat-sim-auth');
+      
+      if (storedPassword !== PASSWORD) {
+        const userPassword = prompt("Enter password to access Heat Simulator:");
+        if (userPassword === PASSWORD) {
+          localStorage.setItem('heat-sim-auth', PASSWORD);
+        } else {
+          document.body.innerHTML = '<h1 style="text-align:center; margin-top:50px;">Access Denied</h1>';
+          throw new Error('Unauthorized');
+        }
+      }
+    </script>
+
+    <div class="app-container">
+        <!-- Left Sidebar -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <h1>Heat Simulator</h1>
+            </div>
+            
+            <div class="sidebar-content">
+                <!-- Simulation Parameters -->
+                <div class="section">
+                    <h3>Simulation</h3>
+                    
+                    <div class="input-group">
+                        <label for="simTime">Time (s)</label>
+                        <input type="number" id="simTime" value="1.0" step="0.1" min="0.1" max="2.0">
+                        <span class="range-hint">0.1 - 2.0</span>
+                    </div>
+                    
+                    <div class="input-group">
+                        <label for="initTemp">Initial Temp (°C)</label>
+                        <input type="number" id="initTemp" value="20" step="1" min="15" max="25">
+                        <span class="range-hint">15 - 25</span>
+                    </div>
+                    
+                    <div class="input-group">
+                        <label for="diffusivity">Diffusivity</label>
+                        <input type="number" id="diffusivity" value="1.0" step="0.1" min="0.01" max="10.0">
+                        <span class="range-hint">0.01 - 10.0</span>
+                    </div>
+                </div>
+                
+                <!-- Boundary Temperatures -->
+                <div class="section">
+                    <h3>Boundaries (°C)</h3>
+                    
+                    <div class="input-group">
+                        <label for="leftTemp">Left</label>
+                        <input type="number" id="leftTemp" value="100" step="1" min="0" max="100">
+                    </div>
+                    
+                    <div class="input-group">
+                        <label for="rightTemp">Right</label>
+                        <input type="number" id="rightTemp" value="0" step="1" min="0" max="100">
+                    </div>
+                    
+                    <div class="input-group">
+                        <label for="topTemp">Top</label>
+                        <input type="number" id="topTemp" value="50" step="1" min="0" max="100">
+                    </div>
+                    
+                    <div class="input-group">
+                        <label for="bottomTemp">Bottom</label>
+                        <input type="number" id="bottomTemp" value="50" step="1" min="0" max="100">
+                    </div>
+                </div>
+                
+                <!-- Run Button & Status -->
+                <button id="runButton" class="btn-primary">Run Simulation</button>
+                <div id="status" class="status-box"></div>
+            </div>
+        </div>
+        
+        <!-- Main Content Area -->
+        <div class="main-content">
+            <!-- Header -->
+            <div class="content-header">
+                <h2>Heat Map</h2>
+                <div id="frameInfo" class="frame-info">No simulation data yet</div>
+            </div>
+            
+            <!-- Material Design Toolbar -->
+            <div class="material-toolbar">
+                <div class="toolbar-section">
+                    <span class="toolbar-label">Tools:</span>
+                    <button id="rectTool" class="tool-btn">
+                        <span class="tool-icon">▢</span>
+                        Rectangle
+                    </button>
+                    <button id="ellipseTool" class="tool-btn">
+                        <span class="tool-icon">○</span>
+                        Ellipse
+                    </button>
+                </div>
+                
+                <div class="toolbar-divider"></div>
+                
+                <span class="toolbar-label">Diffusivity:</span>
+                <input type="number" id="shapeDiffusivity" class="toolbar-input" value="5.0" step="0.1" min="0.01" max="10.0">
+                
+                <div class="toolbar-divider"></div>
+                
+                <div class="toolbar-section">
+                    <button id="shapesToggle" class="toolbar-btn">
+                        <span>Shapes</span>
+                        <span id="shapeCount" class="shape-count">0</span>
+                    </button>
+                    <button id="clearAllBtn" class="toolbar-btn">Clear All</button>
+                </div>
+            </div>
+            
+            <!-- Unsimulated Shapes Warning -->
+            <div id="unsimulatedWarning" class="warning-banner" style="display: none;">
+                <span class="warning-text">You have shapes that haven't been simulated yet. Run a new simulation to see their effects.</span>
+                <button id="dismissWarning" class="warning-dismiss">✕</button>
+            </div>
+
+            <!-- Canvas & Controls -->
+            <div class="canvas-and-controls">
+                <div class="canvas-container">
+                    <div class="canvas-with-scale">
+                        <canvas id="heatMap" width="500" height="500"></canvas>
+                        
+                        <div class="temperature-scale">
+                            <canvas id="tempScaleCanvas" width="50" height="500"></canvas>
+                            <div class="scale-labels" id="scaleLabels"></div>
+                            <div class="scale-title">Temperature (°C)</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Playback Controls -->
+                <div class="controls-wrapper">
+                    <div class="controls">
+                        <button id="firstBtn" class="btn-control">⏮ First</button>
+                        <button id="prevBtn" class="btn-control">◀ Previous</button>
+                        <button id="playBtn" class="btn-control">▶ Play</button>
+                        <button id="nextBtn" class="btn-control">Next ▶</button>
+                        <button id="lastBtn" class="btn-control">Last ⏭</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Shapes Modal -->
+    <div id="shapesModal" class="modal">
+        <div class="modal-content" style="width: 600px;">
+            <div class="modal-header" style="flex-direction: column; align-items: stretch; gap: 12px;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <h3>Shapes</h3>
+                    <button id="closeModal" class="close-btn">✕</button>
+                </div>
+                <div id="bulkActions" style="display: none; padding: 12px; background: var(--macos-control-bg); border-radius: 8px; gap: 8px; align-items: center;">
+                    <span id="selectedCount" style="font-size: 13px; color: var(--macos-text-secondary); flex: 1;">0 selected</span>
+                    <button id="bulkHideBtn" class="shape-btn" style="margin: 0;">Hide Selected</button>
+                    <button id="bulkShowBtn" class="shape-btn" style="margin: 0;">Show Selected</button>
+                    <button id="bulkDeleteBtn" class="shape-btn delete" style="margin: 0;">Delete Selected</button>
+                    <button id="deselectAllBtn" class="shape-btn" style="margin: 0;">Deselect All</button>
+                </div>
+            </div>
+            <div class="modal-body">
+                <div id="shapesListModal" class="shapes-list-modal">
+                    <div class="empty-state">No shapes added yet</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Shape Modal -->
+    <div id="editShapeModal" class="modal">
+        <div class="modal-content" style="width: 360px;">
+            <div class="modal-header">
+                <h3>Edit Shape</h3>
+                <button id="closeEditModal" class="close-btn">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="input-group" style="margin-bottom: 0;">
+                    <label for="editDiffusivity">Diffusivity</label>
+                    <input type="number" id="editDiffusivity" class="toolbar-input" style="width: 100%; padding: 8px 10px; font-size: 14px;" step="0.1" min="0.01" max="10.0">
+                    <span class="range-hint">0.01 - 10.0</span>
+                </div>
+                <div style="display: flex; gap: 12px; margin-top: 24px;">
+                    <button id="cancelEditBtn" class="modal-btn secondary" style="flex: 1;">Cancel</button>
+                    <button id="saveEditBtn" class="modal-btn primary" style="flex: 1;">Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Delete Confirmation Modal -->
+    <div id="deleteModal" class="modal">
+        <div class="modal-content" style="width: 360px;">
+            <div class="modal-header" style="border-bottom: none; padding-bottom: 8px;">
+                <h3>Delete Shape?</h3>
+                <button id="closeDeleteModal" class="close-btn">✕</button>
+            </div>
+            <div class="modal-body" style="padding-top: 0;">
+                <p style="color: var(--macos-text-secondary); margin-bottom: 24px; font-size: 13px; line-height: 1.5;">This shape will be permanently removed. This action cannot be undone.</p>
+                <div style="display: flex; gap: 12px;">
+                    <button id="cancelDeleteBtn" class="modal-btn secondary" style="flex: 1;">Cancel</button>
+                    <button id="confirmDeleteBtn" class="modal-btn destructive" style="flex: 1;">Delete</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Clear All Confirmation Modal -->
+    <div id="clearAllModal" class="modal">
+        <div class="modal-content" style="width: 360px;">
+            <div class="modal-header" style="border-bottom: none; padding-bottom: 8px;">
+                <h3>Clear All Shapes?</h3>
+                <button id="closeClearAllModal" class="close-btn">✕</button>
+            </div>
+            <div class="modal-body" style="padding-top: 0;">
+                <p style="color: var(--macos-text-secondary); margin-bottom: 24px; font-size: 13px; line-height: 1.5;">All shapes will be permanently removed. This action cannot be undone.</p>
+                <div style="display: flex; gap: 12px;">
+                    <button id="cancelClearAllBtn" class="modal-btn secondary" style="flex: 1;">Cancel</button>
+                    <button id="confirmClearAllBtn" class="modal-btn destructive" style="flex: 1;">Clear All</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Feed -->
+    <div id="notificationFeed" class="notification-feed"></div>
+
+    <script src="app.js"></script>
+</body>
+</html>
